@@ -1,0 +1,112 @@
+print("🟢 RINEY LOCK LOADING... PlaceId:", game.PlaceId)  -- CONFIRMA 110917236678062
+
+local Players, RunService, ReplicatedStorage, CoreGui, StarterGui = game:GetService("Players"), game:GetService("RunService"), game:GetService("ReplicatedStorage"), game:GetService("CoreGui"), game:GetService("StarterGui")
+local Client, Camera = Players.LocalPlayer, workspace.CurrentCamera
+local CamlockState, Target = false, nil
+
+getgenv().Config = { PredH = 0.1768521, PredV = 0.1245678, FOV = 200, Offset = -0.3, HitPart = "UpperTorso" }  -- MX OP
+
+local function Notify(text) StarterGui:SetCore("SendNotification", {Title="RINEY LOCK", Text=text, Duration=3}) end
+
+local function ValidTarget(p)
+    if not p or p==Client or not p.Character then return false end
+    local char = p.Character
+    local hit = char:FindFirstChild(getgenv().Config.HitPart)
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hit or not hrp then return false end
+    local be = char:FindFirstChild("BodyEffects")
+    local ko = be and be:FindFirstChild("K.O") and be["K.O"].Value
+    local grab = char:FindFirstChild("GRABBING_CONSTRAINT")
+    return not (ko or grab)
+end
+
+local function GetClosest()
+    local closest, dist = nil, math.huge
+    local center = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+    for _, p in Players:GetPlayers() do
+        if ValidTarget(p) then
+            local pos, on = Camera:WorldToScreenPoint(p.Character[getgenv().Config.HitPart].Position)
+            if on then
+                local d = (Vector2.new(pos.X,pos.Y) - center).Magnitude
+                if d < dist and d < getgenv().Config.FOV then closest, dist = p, d end
+            end
+        end
+    end
+    return closest
+end
+
+local function Predict(p)
+    local part = p.Character[getgenv().Config.HitPart]
+    local hum = p.Character:FindFirstChildOfClass("Humanoid")
+    local isAir = hum and (hum:GetState() == Enum.HumanoidStateType.Freefall or hum:GetState() == Enum.HumanoidStateType.Jumping)
+    local pred = isAir and getgenv().Config.PredV or getgenv().Config.PredH
+    return part.Position + (part.Velocity * pred)
+end
+
+local MainRemote = ReplicatedStorage:WaitForChild("MAINEVENT", 5) or ReplicatedStorage:WaitForChild("MainEvent", 5)
+if MainRemote then print("🟢 Remote FOUND:", MainRemote.Name) else print("🔴 NO MAINEVENT? Reinject") end
+
+-- CAMLOCK SUAVE (opcional)
+RunService.RenderStepped:Connect(function()
+    if CamlockState and Target and ValidTarget(Target) then
+        local predpos = Predict(Target) + Vector3.new(0, getgenv().Config.Offset, 0)
+        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, predpos), 0.92)
+    end
+end)
+
+-- RINEY LOCK SILENT en SHOOT
+local function OnTool(tool)
+    if tool:IsA("Tool") then
+        tool.Activated:Connect(function()
+            local t = CamlockState and Target or GetClosest()
+            if t and ValidTarget(t) then
+                local pos = Predict(t)
+                MainRemote:FireServer("MOUSE", pos)
+                print("🔥 RINEY LOCK FIRED to", t.Name, "at", pos)
+            end
+        end)
+    end
+end
+
+Client.CharacterAdded:Connect(function(char)
+    char.ChildAdded:Connect(OnTool)
+end)
+if Client.Character then
+    for _, tool in Client.Character:GetChildren() do OnTool(tool) end
+end
+
+-- GUI BOTÓN DRAG
+local sg = Instance.new("ScreenGui", CoreGui); sg.ResetOnSpawn = false
+local btn = Instance.new("TextButton", sg)
+btn.Size = UDim2.new(0,130,0,55); btn.Position = UDim2.new(0,10,0,10)
+btn.Text = "RINEY LOCK OFF"; btn.BackgroundColor3 = Color3.fromRGB(255,0,0)
+btn.TextColor3 = Color3.new(1,1,1); btn.Font = Enum.Font.Arcade; btn.TextSize = 15
+local uc = Instance.new("UICorner", btn); uc.CornerRadius = UDim.new(0,12)
+
+btn.MouseButton1Click:Connect(function()
+    CamlockState = not CamlockState
+    Target = CamlockState and GetClosest() or nil
+    btn.Text = CamlockState and "LOCKED RINEY ON 🔒" or "RINEY LOCK OFF"
+    btn.BackgroundColor3 = CamlockState and Color3.fromRGB(0,255,0) or Color3.fromRGB(255,0,0)
+    if CamlockState and Target then Notify("RINEY LOCK LOADED: " .. Target.Name) end
+end)
+
+-- DRAG
+local dragInput, dragStart, startPos, dragging
+btn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true; dragStart = input.Position; startPos = btn.Position
+        input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+    end
+end)
+btn.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end end)
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if dragging and input == dragInput then
+        local delta = input.Position - dragStart
+        btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+Notify("RINEY LOCK LOADED! Mira F9 + Botón arriba. Equipa gun y shoot 🔥")
+print("✅ RINEY LOCK LOADED! Test: Lock ON → Shoot = Headshots auto")
+                         
